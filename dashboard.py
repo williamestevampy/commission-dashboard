@@ -160,55 +160,86 @@ def _card(icon: str, label: str, value: str, color_class: str = 'metric-value') 
 
 
 def render_fonte_dados():
-    """Painel expandível para trocar a fonte de dados (Excel ou MySQL)."""
+    """Painel expandível para trocar a fonte de dados."""
     cfg = load_config()
-    with st.expander('⚙️ Fonte de Dados', expanded=False):
-        fonte = st.radio(
-            'Tipo de fonte:',
-            options=['Excel', 'MySQL / MariaDB'],
-            index=0 if cfg.get('source', 'excel') == 'excel' else 1,
-            horizontal=True,
-            key='radio_fonte',
-        )
+    source = cfg.get('source', 'excel')
+    _OPTIONS = ['📄 Excel', '🗃️ SQLite (banco local)', '🗄️ MySQL / MariaDB']
+    _SOURCE_MAP = {'📄 Excel': 'excel', '🗃️ SQLite (banco local)': 'sqlite', '🗄️ MySQL / MariaDB': 'mysql'}
+    _IDX = {'excel': 0, 'sqlite': 1, 'mysql': 2}
 
-        if fonte == 'Excel':
-            st.markdown('**Caminho do arquivo Excel:**')
+    with st.expander('⚙️ Fonte de Dados', expanded=False):
+        escolha = st.radio('Tipo de fonte:', _OPTIONS,
+                           index=_IDX.get(source, 0), key='radio_fonte')
+        fonte = _SOURCE_MAP[escolha]
+
+        # ── Excel ──────────────────────────────────────────────────────────
+        if fonte == 'excel':
             excel_path = st.text_input(
-                'Caminho:', value=cfg['excel'].get('path', EXCEL_PATH),
-                key='excel_path', label_visibility='collapsed',
+                '📁 Caminho do arquivo Excel:',
+                value=cfg['excel'].get('path', EXCEL_PATH), key='excel_path',
             )
             excel_sheet = st.text_input(
-                'Aba:', value=cfg['excel'].get('sheet', 'Planilha1'),
-                key='excel_sheet',
+                '📋 Nome da aba:',
+                value=cfg['excel'].get('sheet', 'Planilha1'), key='excel_sheet',
             )
             if st.button('💾 Salvar', key='salvar_excel', use_container_width=True):
                 cfg['source'] = 'excel'
-                cfg['excel'] = {'path': excel_path, 'sheet': excel_sheet}
+                cfg['excel']  = {'path': excel_path, 'sheet': excel_sheet}
                 save_config(cfg)
                 st.cache_data.clear()
-                st.success('✅ Configuração salva!')
+                st.success('✅ Configuração salva! Recarregando...')
                 st.rerun()
 
-        else:  # MySQL
-            st.markdown('**Conexão MySQL / MariaDB:**')
+        # ── SQLite ─────────────────────────────────────────────────────────
+        elif fonte == 'sqlite':
+            default_db = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), 'banco_comissoes.db'
+            )
+            sqlite_path = st.text_input(
+                '📂 Caminho do banco (.db):',
+                value=cfg.get('sqlite', {}).get('path', default_db), key='sqlite_path',
+            )
+            db_existe = os.path.exists(sqlite_path)
+            if db_existe:
+                size_kb = os.path.getsize(sqlite_path) // 1024
+                st.success(f'✅ Banco encontrado ({size_kb} KB)')
+            else:
+                st.warning('⚠️ Banco não encontrado. Execute primeiro:  `py excel_para_banco.py`')
+
+            if st.button('💾 Salvar', key='salvar_sqlite', use_container_width=True,
+                         disabled=not db_existe):
+                cfg['source'] = 'sqlite'
+                cfg['sqlite'] = {'path': sqlite_path}
+                save_config(cfg)
+                st.cache_data.clear()
+                st.success('✅ Configuração salva! Recarregando...')
+                st.rerun()
+
+            st.divider()
+            st.caption('Para criar o banco a partir do Excel, execute no terminal:')
+            st.code('py excel_para_banco.py', language='bash')
+
+        # ── MySQL ──────────────────────────────────────────────────────────
+        else:
             c1, c2 = st.columns([3, 1])
-            host = c1.text_input('Host:', value=cfg['mysql'].get('host', 'localhost'), key='mysql_host')
-            port = c2.text_input('Porta:', value=str(cfg['mysql'].get('port', 3306)), key='mysql_port')
+            host     = c1.text_input('Host:', value=cfg['mysql'].get('host', 'localhost'), key='mysql_host')
+            port     = c2.text_input('Porta:', value=str(cfg['mysql'].get('port', 3306)), key='mysql_port')
             database = st.text_input('Banco de dados:', value=cfg['mysql'].get('database', ''), key='mysql_db')
             user     = st.text_input('Usuário:', value=cfg['mysql'].get('user', ''), key='mysql_user')
             password = st.text_input('Senha:', value=cfg['mysql'].get('password', ''),
                                      type='password', key='mysql_pwd')
-            st.markdown('**Query SQL:**')
-            st.caption('Retorne as colunas: cliente, valor, comissao_pct, valor_comissao, empresa, '
-                       'parcelas, faturamento, e as colunas mensais (maio_25, junho_25 ... junho_26).')
-            query = st.text_area('Query:', value=cfg['mysql'].get('query', 'SELECT * FROM comissoes'),
-                                 key='mysql_query', height=80, label_visibility='collapsed')
+            query = st.text_area(
+                'Query SQL:',
+                value=cfg['mysql'].get('query', 'SELECT * FROM comissoes'),
+                key='mysql_query', height=80,
+            )
+            st.caption('Para importar os dados do Excel: execute `py excel_para_banco.py` '
+                       'e importe o arquivo `comissoes_mysql.sql` no seu servidor.')
 
             c1, c2 = st.columns(2)
             if c1.button('🔌 Testar', key='testar_mysql', use_container_width=True):
-                teste_cfg = {'host': host, 'port': port, 'database': database,
-                             'user': user, 'password': password, 'query': query}
-                erro = test_mysql_connection(teste_cfg)
+                erro = test_mysql_connection({'host': host, 'port': port, 'database': database,
+                                              'user': user, 'password': password, 'query': query})
                 if erro:
                     st.error(f'❌ {erro}')
                 else:
@@ -216,19 +247,22 @@ def render_fonte_dados():
 
             if c2.button('💾 Salvar', key='salvar_mysql', use_container_width=True):
                 cfg['source'] = 'mysql'
-                cfg['mysql'] = {'host': host, 'port': int(port or 3306), 'database': database,
-                                'user': user, 'password': password, 'query': query}
+                cfg['mysql']  = {'host': host, 'port': int(port or 3306), 'database': database,
+                                 'user': user, 'password': password, 'query': query}
                 save_config(cfg)
                 st.cache_data.clear()
-                st.success('✅ Configuração salva!')
+                st.success('✅ Configuração salva! Recarregando...')
                 st.rerun()
 
-        # Mostra fonte ativa
-        fonte_ativa = cfg.get('source', 'excel')
-        if fonte_ativa == 'excel':
-            st.caption(f"📄 Ativo: Excel — {os.path.basename(cfg['excel'].get('path', ''))}")
-        else:
-            st.caption(f"🗄️ Ativo: MySQL — {cfg['mysql'].get('database', '')}@{cfg['mysql'].get('host', '')}")
+        # ── Indicador da fonte ativa ───────────────────────────────────────
+        st.divider()
+        icons = {'excel': '📄', 'sqlite': '🗃️', 'mysql': '🗄️'}
+        labels = {
+            'excel':  f"Excel — {os.path.basename(cfg['excel'].get('path', ''))}",
+            'sqlite': f"SQLite — {os.path.basename(cfg.get('sqlite', {}).get('path', 'banco_comissoes.db'))}",
+            'mysql':  f"MySQL — {cfg['mysql'].get('database', '')}@{cfg['mysql'].get('host', '')}",
+        }
+        st.caption(f"{icons[source]} **Ativo:** {labels[source]}")
 
 
 def render_sidebar():

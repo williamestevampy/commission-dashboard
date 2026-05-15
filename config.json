@@ -1,8 +1,11 @@
 {
-  "source": "excel",
+  "source": "sqlite",
   "excel": {
     "path": "D:\\Downloads\\CONTROLE DE COMISSÃO.xlsx atual.xlsx",
     "sheet": "Planilha1"
+  },
+  "sqlite": {
+    "path": "C:\\Users\\William Estevam\\Desktop\\Codigos\\ClaudeCode_Projetos\\Dashboard Comissão\\banco_comissoes.db"
   },
   "mysql": {
     "host": "localhost",
