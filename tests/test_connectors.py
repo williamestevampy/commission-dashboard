@@ -158,3 +158,25 @@ def test_mysql_connector_missing_dep_message(monkeypatch):
     )
     err = conn.test_connection()
     assert 'mysql-connector-python' in err
+
+
+from connectors.postgresql import PostgreSQLConnector
+
+
+def test_postgresql_connector_missing_dep_message(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def mock_import(name, *args, **kwargs):
+        if name == 'psycopg2':
+            raise ImportError('No module named psycopg2')
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', mock_import)
+    conn = PostgreSQLConnector(
+        config={'host': 'localhost', 'port': 5432, 'database': 'db',
+                'user': 'u', 'password': 'p', 'query': 'SELECT * FROM comissoes'},
+        schema=_SCHEMA,
+    )
+    err = conn.test_connection()
+    assert 'psycopg2' in err
