@@ -3,7 +3,7 @@ import datetime
 import pandas as pd
 import streamlit as st
 
-from data_loader import load_data, MONTHS, EXCEL_PATH
+from data_loader import load_data, load_config, save_config, test_mysql_connection, MONTHS, EXCEL_PATH
 from charts import (
     chart_monthly_totals,
     chart_empresa_donut,
@@ -159,7 +159,80 @@ def _card(icon: str, label: str, value: str, color_class: str = 'metric-value') 
     )
 
 
+def render_fonte_dados():
+    """Painel expandível para trocar a fonte de dados (Excel ou MySQL)."""
+    cfg = load_config()
+    with st.expander('⚙️ Fonte de Dados', expanded=False):
+        fonte = st.radio(
+            'Tipo de fonte:',
+            options=['Excel', 'MySQL / MariaDB'],
+            index=0 if cfg.get('source', 'excel') == 'excel' else 1,
+            horizontal=True,
+            key='radio_fonte',
+        )
+
+        if fonte == 'Excel':
+            st.markdown('**Caminho do arquivo Excel:**')
+            excel_path = st.text_input(
+                'Caminho:', value=cfg['excel'].get('path', EXCEL_PATH),
+                key='excel_path', label_visibility='collapsed',
+            )
+            excel_sheet = st.text_input(
+                'Aba:', value=cfg['excel'].get('sheet', 'Planilha1'),
+                key='excel_sheet',
+            )
+            if st.button('💾 Salvar', key='salvar_excel', use_container_width=True):
+                cfg['source'] = 'excel'
+                cfg['excel'] = {'path': excel_path, 'sheet': excel_sheet}
+                save_config(cfg)
+                st.cache_data.clear()
+                st.success('✅ Configuração salva!')
+                st.rerun()
+
+        else:  # MySQL
+            st.markdown('**Conexão MySQL / MariaDB:**')
+            c1, c2 = st.columns([3, 1])
+            host = c1.text_input('Host:', value=cfg['mysql'].get('host', 'localhost'), key='mysql_host')
+            port = c2.text_input('Porta:', value=str(cfg['mysql'].get('port', 3306)), key='mysql_port')
+            database = st.text_input('Banco de dados:', value=cfg['mysql'].get('database', ''), key='mysql_db')
+            user     = st.text_input('Usuário:', value=cfg['mysql'].get('user', ''), key='mysql_user')
+            password = st.text_input('Senha:', value=cfg['mysql'].get('password', ''),
+                                     type='password', key='mysql_pwd')
+            st.markdown('**Query SQL:**')
+            st.caption('Retorne as colunas: cliente, valor, comissao_pct, valor_comissao, empresa, '
+                       'parcelas, faturamento, e as colunas mensais (maio_25, junho_25 ... junho_26).')
+            query = st.text_area('Query:', value=cfg['mysql'].get('query', 'SELECT * FROM comissoes'),
+                                 key='mysql_query', height=80, label_visibility='collapsed')
+
+            c1, c2 = st.columns(2)
+            if c1.button('🔌 Testar', key='testar_mysql', use_container_width=True):
+                teste_cfg = {'host': host, 'port': port, 'database': database,
+                             'user': user, 'password': password, 'query': query}
+                erro = test_mysql_connection(teste_cfg)
+                if erro:
+                    st.error(f'❌ {erro}')
+                else:
+                    st.success('✅ Conexão OK!')
+
+            if c2.button('💾 Salvar', key='salvar_mysql', use_container_width=True):
+                cfg['source'] = 'mysql'
+                cfg['mysql'] = {'host': host, 'port': int(port or 3306), 'database': database,
+                                'user': user, 'password': password, 'query': query}
+                save_config(cfg)
+                st.cache_data.clear()
+                st.success('✅ Configuração salva!')
+                st.rerun()
+
+        # Mostra fonte ativa
+        fonte_ativa = cfg.get('source', 'excel')
+        if fonte_ativa == 'excel':
+            st.caption(f"📄 Ativo: Excel — {os.path.basename(cfg['excel'].get('path', ''))}")
+        else:
+            st.caption(f"🗄️ Ativo: MySQL — {cfg['mysql'].get('database', '')}@{cfg['mysql'].get('host', '')}")
+
+
 def render_sidebar():
+    cfg = load_config()
     with st.sidebar:
         if os.path.exists(LOGO_PATH):
             st.image(logo_to_bytes(LOGO_PATH), use_container_width=True)
@@ -175,12 +248,21 @@ def render_sidebar():
 
         st.divider()
         st.markdown('### Análise de Comissões')
-        st.caption(f'Arquivo: {os.path.basename(EXCEL_PATH)}')
+        # Mostra a fonte ativa atual
+        fonte_ativa = cfg.get('source', 'excel')
+        if fonte_ativa == 'excel':
+            st.caption(f"📄 {os.path.basename(cfg['excel'].get('path', EXCEL_PATH))}")
+        else:
+            st.caption(f"🗄️ MySQL: {cfg['mysql'].get('database', '')}@{cfg['mysql'].get('host', '')}")
+
         st.divider()
         if st.button('🔄 Atualizar Dados'):
             st.cache_data.clear()
             st.rerun()
         st.caption('Auto-atualiza a cada 30 segundos')
+        st.divider()
+
+        render_fonte_dados()
 
 
 def render_kpi_row(kpis: dict, num_clients: int):

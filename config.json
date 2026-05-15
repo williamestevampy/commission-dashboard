@@ -1,0 +1,15 @@
+{
+  "source": "excel",
+  "excel": {
+    "path": "D:\\Downloads\\CONTROLE DE COMISSÃO.xlsx atual.xlsx",
+    "sheet": "Planilha1"
+  },
+  "mysql": {
+    "host": "localhost",
+    "port": 3306,
+    "database": "",
+    "user": "",
+    "password": "",
+    "query": "SELECT * FROM comissoes"
+  }
+}
