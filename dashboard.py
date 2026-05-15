@@ -10,7 +10,7 @@ from charts import (
     chart_by_rate,
     chart_monthly_empresa,
     chart_top10,
-    chart_maped_by_rate,
+    chart_taxa_empresa,
     chart_monthly_comparison,
 )
 from pdf_export import generate_pdf
@@ -178,11 +178,13 @@ def main():
         )
         c1, c2 = st.columns([1, 1])
         with c1:
-            st.plotly_chart(chart_top10(data['df_juratoys'], 'JURATOYS'),
+            st.plotly_chart(chart_taxa_empresa(data['df_juratoys'], 'JURATOYS'),
                             use_container_width=True)
         with c2:
-            st.markdown('#### Clientes')
-            render_table(data['df_juratoys'])
+            st.plotly_chart(chart_top10(data['df_juratoys'], 'JURATOYS'),
+                            use_container_width=True)
+        st.markdown('#### Clientes')
+        render_table(data['df_juratoys'])
 
     # ── MAPED ─────────────────────────────────────────────────────────────────
     with tab3:
@@ -195,7 +197,7 @@ def main():
         )
         c1, c2 = st.columns([1, 1])
         with c1:
-            st.plotly_chart(chart_maped_by_rate(data['df_maped']),
+            st.plotly_chart(chart_taxa_empresa(data['df_maped'], 'MAPED'),
                             use_container_width=True)
         with c2:
             st.plotly_chart(chart_top10(data['df_maped'], 'MAPED'),

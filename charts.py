@@ -108,7 +108,11 @@ def chart_top10(df: pd.DataFrame, empresa: str) -> go.Figure:
 
 
 def chart_maped_by_rate(df_maped: pd.DataFrame) -> go.Figure:
-    by_rate = df_maped.groupby('comissao_pct')['valor'].sum().reset_index()
+    return chart_taxa_empresa(df_maped, 'MAPED')
+
+
+def chart_taxa_empresa(df: pd.DataFrame, empresa: str) -> go.Figure:
+    by_rate = df.groupby('comissao_pct')['valor'].sum().reset_index()
     by_rate['label'] = by_rate['comissao_pct'].astype(str) + '%'
     fig = go.Figure(go.Pie(
         labels=by_rate['label'],
@@ -118,7 +122,8 @@ def chart_maped_by_rate(df_maped: pd.DataFrame) -> go.Figure:
         textfont=dict(color=TEXT),
     ))
     fig.update_layout(**_LAYOUT,
-                      title=dict(text='MAPED — Distribuição por Taxa', font=dict(color=TEXT, size=14)))
+                      title=dict(text=f'{empresa} — Distribuição por Taxa de Comissão',
+                                 font=dict(color=TEXT, size=14)))
     return fig
 
 
