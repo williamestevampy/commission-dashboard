@@ -157,14 +157,17 @@ def generate_pdf(
         with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tmp:
             tmp.write(img_bytes)
             tmp_path = tmp.name
-        if pdf.get_y() > 210:
-            pdf.add_page()
-        pdf.set_font('Helvetica', 'B', 12)
-        pdf.set_text_color(*_NAVY)
-        pdf.cell(0, 8, 'Grafico - Projecao por Empresa', ln=True)
-        pdf.ln(2)
-        pdf.image(tmp_path, x=10, w=185)
-        os.unlink(tmp_path)
+        try:
+            if pdf.get_y() > 210:
+                pdf.add_page()
+            pdf.set_font('Helvetica', 'B', 12)
+            pdf.set_text_color(*_NAVY)
+            pdf.cell(0, 8, 'Grafico - Projecao por Empresa', ln=True)
+            pdf.ln(2)
+            pdf.image(tmp_path, x=10, w=185)
+        finally:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
     except Exception:
         pdf.set_font('Helvetica', 'I', 9)
         pdf.set_text_color(*_DGRAY)

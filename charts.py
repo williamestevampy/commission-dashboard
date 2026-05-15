@@ -9,6 +9,8 @@ BG = '#1A1F2E'
 GRID = '#2D3748'
 TEXT = '#E2E8F0'
 
+_EMPRESA_COLORS = {'JURATOYS': BLUE, 'MAPED': PURPLE}
+
 _LAYOUT = dict(
     paper_bgcolor=BG,
     plot_bgcolor=BG,
@@ -88,7 +90,7 @@ def chart_monthly_empresa(monthly: dict, title: str, color: str) -> go.Figure:
 def chart_top10(df: pd.DataFrame, empresa: str) -> go.Figure:
     top = df.nlargest(10, 'valor')[['cliente', 'valor']].copy()
     top['cliente'] = top['cliente'].str[:35]
-    color = BLUE if empresa == 'JURATOYS' else PURPLE
+    color = _EMPRESA_COLORS.get(empresa, BLUE)
     fig = go.Figure(go.Bar(
         x=top['valor'], y=top['cliente'],
         orientation='h',
