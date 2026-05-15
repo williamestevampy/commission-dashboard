@@ -30,6 +30,7 @@ st.markdown("""
 [data-testid="stAppViewContainer"] { background-color: #0D1117; }
 [data-testid="stSidebar"] { background-color: #1A1F2E; border-right: 1px solid #2D3748; }
 [data-testid="stSidebar"] * { color: #E2E8F0 !important; }
+[data-testid="stSidebar"] img { filter: brightness(0) invert(1); }
 [data-testid="stTabs"] button { color: #A0AEC0; font-weight: 600; font-size: 0.95rem; }
 [data-testid="stTabs"] button[aria-selected="true"] {
     color: #4F8EF7; border-bottom: 2px solid #4F8EF7;
