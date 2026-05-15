@@ -226,3 +226,48 @@ def test_postgresql_connector_missing_dep_message(monkeypatch):
     )
     err = conn.test_connection()
     assert 'psycopg2' in err
+
+
+from unittest.mock import patch, MagicMock
+from connectors.api_rest import APIRESTConnector
+
+
+def test_api_rest_connector_loads_json():
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {
+        'data': [
+            {'empresa': 'JURATOYS', 'valor': 5000.0, 'comissao_pct': 8,
+             'valor_comissao': 400.0, 'cliente': 'CLI A', 'faturado': 5000.0,
+             'saldo': 0.0, 'total_faturado': 5000.0},
+        ]
+    }
+
+    with patch('requests.request', return_value=mock_response):
+        conn = APIRESTConnector(
+            config={'url': 'http://api.exemplo.com/comissoes', 'method': 'GET',
+                    'headers': {}, 'data_path': 'data'},
+            schema=_SCHEMA,
+        )
+        df = conn.load()
+
+    assert len(df) == 1
+    assert df.iloc[0]['empresa'] == 'JURATOYS'
+
+
+def test_api_rest_connector_missing_dep(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def mock_import(name, *args, **kwargs):
+        if name == 'requests':
+            raise ImportError('No module named requests')
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', mock_import)
+    conn = APIRESTConnector(
+        config={'url': 'http://api.exemplo.com/data', 'method': 'GET', 'headers': {}, 'data_path': 'data'},
+        schema=_SCHEMA,
+    )
+    err = conn.test_connection()
+    assert 'requests' in err
