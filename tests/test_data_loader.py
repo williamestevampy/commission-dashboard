@@ -1,5 +1,6 @@
+# tests/test_data_loader.py
 import pytest
-from data_loader import load_data, MONTHS, COMPANIES
+from data_loader import load_data
 
 
 def test_load_kpis(sample_excel):
@@ -49,3 +50,18 @@ def test_load_by_rate(sample_excel):
 def test_num_clients(sample_excel):
     result = load_data(sample_excel)
     assert result['num_clients'] == 3
+
+
+def test_load_returns_companies_and_periods(sample_excel):
+    result = load_data(sample_excel)
+    assert 'companies' in result
+    assert 'periods' in result
+    assert 'JURATOYS' in result['companies']
+    assert 'MAIO/25' in result['periods']
+
+
+def test_load_df_by_company(sample_excel):
+    result = load_data(sample_excel)
+    assert 'df_by_company' in result
+    assert 'JURATOYS' in result['df_by_company']
+    assert len(result['df_by_company']['JURATOYS']) == 1
