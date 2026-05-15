@@ -79,3 +79,60 @@ def test_excel_connector_test_connection_missing_file():
     conn = ExcelConnector(config={'path': '/nao/existe.xlsx', 'sheet': 'Planilha1'}, schema=_SCHEMA)
     err = conn.test_connection()
     assert err != ''
+
+
+import os as _os
+import sqlite3 as _sqlite3
+from connectors.sqlite import SQLiteConnector
+
+
+@pytest.fixture
+def sample_sqlite(tmp_path):
+    db_path = str(tmp_path / 'test.db')
+    conn = _sqlite3.connect(db_path)
+    conn.execute('''CREATE TABLE comissoes (
+        cliente TEXT, data_pedido TEXT, valor REAL, faturado REAL, saldo REAL,
+        total_faturado REAL, comissao_pct REAL, valor_comissao REAL,
+        empresa TEXT, faturado_status TEXT, faturamento TEXT, parcelas INTEGER,
+        maio_25 REAL, junho_25 REAL, julho_25 REAL, agosto_25 REAL, setembro_25 REAL,
+        outubro_25 REAL, novembro_25 REAL, dezembro_25 REAL, jan_26 REAL, fev_26 REAL,
+        marco_26 REAL, abril_26 REAL, maio_26 REAL, junho_26 REAL
+    )''')
+    conn.execute('''CREATE TABLE meta_kpis (
+        total_vendido REAL, total_faturado REAL, saldo_receber REAL, total_comissao REAL,
+        maio_25 REAL, junho_25 REAL, julho_25 REAL, agosto_25 REAL, setembro_25 REAL,
+        outubro_25 REAL, novembro_25 REAL, dezembro_25 REAL, jan_26 REAL, fev_26 REAL,
+        marco_26 REAL, abril_26 REAL, maio_26 REAL, junho_26 REAL
+    )''')
+    conn.execute(
+        "INSERT INTO comissoes (cliente, valor, empresa, comissao_pct, valor_comissao, maio_25) "
+        "VALUES ('CLI A', 10000.0, 'JURATOYS', 8.0, 800.0, 0.0)"
+    )
+    conn.execute(
+        "INSERT INTO meta_kpis (total_vendido, total_faturado, saldo_receber, total_comissao) "
+        "VALUES (10000.0, 8000.0, 200.0, 800.0)"
+    )
+    conn.commit()
+    conn.close()
+    return db_path
+
+
+def test_sqlite_connector_load(sample_sqlite):
+    conn = SQLiteConnector(config={'path': sample_sqlite}, schema=_SCHEMA)
+    df = conn.load()
+    assert len(df) == 1
+    assert df.iloc[0]['empresa'] == 'JURATOYS'
+
+
+def test_sqlite_connector_load_kpis(sample_sqlite):
+    conn = SQLiteConnector(config={'path': sample_sqlite}, schema=_SCHEMA)
+    df = conn.load()
+    kpis = conn.load_kpis(df)
+    assert kpis is not None
+    assert kpis['total_vendido'] == pytest.approx(10000.0)
+
+
+def test_sqlite_connector_missing_db():
+    conn = SQLiteConnector(config={'path': '/nao/existe.db'}, schema=_SCHEMA)
+    err = conn.test_connection()
+    assert err != ''
