@@ -67,27 +67,30 @@ class _PDF(FPDF):
         self.set_auto_page_break(auto=True, margin=20)
 
     def header(self):
-        # Logo (canto superior esquerdo)
+        # Logo quadrado 1024x1024px — w=30mm → height=30mm, ends at y=35
+        _LOGO_W = 30
         if os.path.exists(self._logo):
-            self.image(self._logo, x=10, y=6, w=42)
+            self.image(self._logo, x=10, y=5, w=_LOGO_W)
 
-        # Título centralizado no espaço restante
-        self.set_font('Helvetica', 'B', 16)
+        # Título à direita do logo, alinhado ao centro da página
+        self.set_font('Helvetica', 'B', 14)
         self.set_text_color(*_NAVY)
-        self.set_xy(58, 8)
-        self.cell(145, 8, 'Projecao de Comissoes - WBL PRIME', align='C')
+        self.set_xy(44, 11)
+        self.cell(159, 8, 'Projecao de Comissoes - WBL PRIME', align='C')
 
-        # Data geração
+        # Data gerada
         self.set_font('Helvetica', '', 8)
         self.set_text_color(*_DGRAY)
-        self.set_xy(58, 18)
-        self.cell(145, 5, f'Gerado em: {datetime.now().strftime("%d/%m/%Y  %H:%M")}', align='C')
+        self.set_xy(44, 22)
+        self.cell(159, 5, f'Gerado em: {datetime.now().strftime("%d/%m/%Y  %H:%M")}', align='C')
 
-        # Linha separadora
+        # Linha separadora ABAIXO do logo (logo termina em y=35, linha em y=38)
         self.set_draw_color(*_NAVY)
         self.set_line_width(0.6)
-        self.line(10, 28, 200, 28)
-        self.ln(26)
+        self.line(10, 38, 200, 38)
+
+        # Posiciona cursor abaixo do cabeçalho
+        self.set_y(42)
 
     def footer(self):
         self.set_y(-14)
