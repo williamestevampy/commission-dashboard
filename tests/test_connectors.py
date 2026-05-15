@@ -138,6 +138,31 @@ def test_sqlite_connector_missing_db():
     assert err != ''
 
 
+import os as _os2
+from connectors.csv_connector import CSVConnector
+
+_CSV_PATH = _os2.path.join(_os2.path.dirname(_os2.path.dirname(__file__)), 'sample_data.csv')
+
+
+def test_csv_connector_loads_sample_data():
+    conn = CSVConnector(config={'path': _CSV_PATH, 'separator': ','}, schema=_SCHEMA)
+    df = conn.load()
+    assert not df.empty
+    assert 'empresa' in df.columns
+    assert 'valor' in df.columns
+    assert set(df['empresa'].unique()).issubset({'JURATOYS', 'MAPED'})
+
+
+def test_csv_connector_test_connection_ok():
+    conn = CSVConnector(config={'path': _CSV_PATH, 'separator': ','}, schema=_SCHEMA)
+    assert conn.test_connection() == ''
+
+
+def test_csv_connector_missing_file():
+    conn = CSVConnector(config={'path': '/nao/existe.csv', 'separator': ','}, schema=_SCHEMA)
+    assert conn.test_connection() != ''
+
+
 from connectors.mysql import MySQLConnector
 
 
