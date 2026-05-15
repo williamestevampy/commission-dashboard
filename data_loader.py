@@ -1,6 +1,9 @@
+import logging
 import openpyxl
 import pandas as pd
 from collections import defaultdict
+
+logger = logging.getLogger(__name__)
 
 EXCEL_PATH = r'D:\Downloads\CONTROLE DE COMISSÃO.xlsx atual.xlsx'
 SHEET_NAME = 'Planilha1'
@@ -14,21 +17,45 @@ MONTHS = [
 MONTH_COL_START = 13
 
 
+class Col:
+    CLIENTE     = 0
+    DATA        = 1
+    VALOR       = 2
+    FATURADO    = 3
+    SALDO       = 4
+    TOTAL_FAT   = 6
+    COM_PCT     = 7
+    COM_VAL     = 8
+    EMPRESA     = 9
+    FAT_STATUS  = 10
+    FATURAMENTO = 11
+    PARCELAS    = 12
+
+
 def load_data(path: str = EXCEL_PATH) -> dict:
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except FileNotFoundError:
+        raise FileNotFoundError(f"Arquivo Excel não encontrado: {path}")
+    if SHEET_NAME not in wb.sheetnames:
+        wb.close()
+        raise ValueError(f"Aba '{SHEET_NAME}' não encontrada no arquivo.")
+
     ws = wb[SHEET_NAME]
     all_rows = [r for r in ws.iter_rows(values_only=True) if any(v is not None for v in r)]
     wb.close()
 
     data_rows = all_rows[1:]  # skip header
 
-    total_row = next((r for r in data_rows if r[0] == 'TOTAL'), None)
+    total_row = next((r for r in data_rows if r[Col.CLIENTE] == 'TOTAL'), None)
+    if total_row is None:
+        logger.warning("Linha TOTAL não encontrada — KPIs serão zerados.")
 
     kpis = {
-        'total_vendido': float(total_row[2] or 0) if total_row else 0.0,
-        'total_faturado': float(total_row[6] or 0) if total_row else 0.0,
-        'saldo_receber': float(total_row[4] or 0) if total_row else 0.0,
-        'total_comissao': float(total_row[8] or 0) if total_row else 0.0,
+        'total_vendido': float(total_row[Col.VALOR] or 0) if total_row else 0.0,
+        'total_faturado': float(total_row[Col.TOTAL_FAT] or 0) if total_row else 0.0,
+        'saldo_receber': float(total_row[Col.SALDO] or 0) if total_row else 0.0,
+        'total_comissao': float(total_row[Col.COM_VAL] or 0) if total_row else 0.0,
     }
 
     monthly_totals = {
@@ -38,24 +65,24 @@ def load_data(path: str = EXCEL_PATH) -> dict:
 
     sales_rows = [
         r for r in data_rows
-        if r[9] in COMPANIES and isinstance(r[2], (int, float))
+        if r[Col.EMPRESA] in COMPANIES and isinstance(r[Col.VALOR], (int, float))
     ]
 
     records = []
     for r in sales_rows:
         rec = {
-            'cliente': (str(r[0]) or '').strip(),
-            'data_pedido': r[1],
-            'valor': float(r[2] or 0),
-            'faturado': float(r[3] or 0),
-            'saldo': float(r[4] or 0),
-            'total_faturado': float(r[6] or 0),
-            'comissao_pct': round(float(r[7] or 0) * 100),
-            'valor_comissao': float(r[8] or 0),
-            'empresa': r[9],
-            'faturado_status': r[10],
-            'faturamento': r[11],
-            'parcelas': r[12],
+            'cliente': r[Col.CLIENTE].strip() if r[Col.CLIENTE] is not None else '',
+            'data_pedido': r[Col.DATA],
+            'valor': float(r[Col.VALOR] or 0),
+            'faturado': float(r[Col.FATURADO] or 0),
+            'saldo': float(r[Col.SALDO] or 0),
+            'total_faturado': float(r[Col.TOTAL_FAT] or 0),
+            'comissao_pct': round(float(r[Col.COM_PCT] or 0) * 100),
+            'valor_comissao': float(r[Col.COM_VAL] or 0),
+            'empresa': r[Col.EMPRESA],
+            'faturado_status': r[Col.FAT_STATUS],
+            'faturamento': r[Col.FATURAMENTO],
+            'parcelas': r[Col.PARCELAS],
         }
         for i, m in enumerate(MONTHS):
             rec[m] = float(r[MONTH_COL_START + i] or 0)

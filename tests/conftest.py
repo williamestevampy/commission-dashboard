@@ -1,12 +1,7 @@
 import pytest
 import openpyxl
 from datetime import datetime
-
-MONTHS = [
-    'MAIO/25', 'JUNHO/25', 'JULHO/25', 'AGOSTO/25', 'SETEMBRO/25',
-    'OUTUBRO/25', 'NOVEMBRO/25', 'DEZEMBRO/25', 'JAN/26', 'FEV/26',
-    'MARÇO/26', 'ABRIL/26', 'MAIO/26', 'JUNHO/26',
-]
+from data_loader import MONTHS
 
 HEADER = [
     'CLIENTE', 'DATA PEDIDO', 'VALOR', 'FATURADO', 'SALDO', 'DATA DO SALDO',
