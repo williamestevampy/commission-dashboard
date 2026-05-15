@@ -76,7 +76,7 @@ def _card(icon: str, label: str, value: str, color_class: str = 'metric-value') 
 def render_sidebar():
     with st.sidebar:
         if os.path.exists(LOGO_PATH):
-            st.image(logo_to_bytes(LOGO_PATH), use_column_width=True)
+            st.image(logo_to_bytes(LOGO_PATH), use_container_width=True)
         st.divider()
         st.markdown('### Análise de Comissões')
         st.caption(f'Arquivo: {os.path.basename(EXCEL_PATH)}')
@@ -112,6 +112,9 @@ def render_empresa_kpis(df, color_class: str):
 
 
 def render_table(df: pd.DataFrame):
+    if df.empty:
+        st.info('Sem dados para exibir.')
+        return
     cols_map = {
         'cliente': 'Cliente',
         'data_pedido': 'Data Pedido',
