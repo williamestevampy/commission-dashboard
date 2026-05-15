@@ -136,3 +136,25 @@ def test_sqlite_connector_missing_db():
     conn = SQLiteConnector(config={'path': '/nao/existe.db'}, schema=_SCHEMA)
     err = conn.test_connection()
     assert err != ''
+
+
+from connectors.mysql import MySQLConnector
+
+
+def test_mysql_connector_missing_dep_message(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def mock_import(name, *args, **kwargs):
+        if name == 'mysql.connector':
+            raise ImportError('No module named mysql')
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', mock_import)
+    conn = MySQLConnector(
+        config={'host': 'localhost', 'port': 3306, 'database': 'db',
+                'user': 'u', 'password': 'p', 'query': 'SELECT * FROM comissoes'},
+        schema=_SCHEMA,
+    )
+    err = conn.test_connection()
+    assert 'mysql-connector-python' in err
