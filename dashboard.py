@@ -63,6 +63,10 @@ def get_data():
     return load_data()
 
 
+def _brl(v: float) -> str:
+    return f'R$ {v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
 def _card(icon: str, label: str, value: str, color_class: str = 'metric-value') -> str:
     return (
         f'<div class="metric-card">'
@@ -90,10 +94,10 @@ def render_sidebar():
 def render_kpi_row(kpis: dict, num_clients: int):
     cols = st.columns(5)
     cards = [
-        ('💰', 'Total Vendido',    f"R$ {kpis['total_vendido']:,.2f}"),
-        ('🏆', 'Total Comissão',   f"R$ {kpis['total_comissao']:,.2f}"),
-        ('✅', 'Total Faturado',   f"R$ {kpis['total_faturado']:,.2f}"),
-        ('⏳', 'Saldo a Receber',  f"R$ {kpis['saldo_receber']:,.2f}"),
+        ('💰', 'Total Vendido',    _brl(kpis['total_vendido'])),
+        ('🏆', 'Total Comissão',   _brl(kpis['total_comissao'])),
+        ('✅', 'Total Faturado',   _brl(kpis['total_faturado'])),
+        ('⏳', 'Saldo a Receber',  _brl(kpis['saldo_receber'])),
         ('👥', 'Nº Clientes',      str(num_clients)),
     ]
     for col, (icon, label, value) in zip(cols, cards):
@@ -103,8 +107,8 @@ def render_kpi_row(kpis: dict, num_clients: int):
 def render_empresa_kpis(df, color_class: str):
     cols = st.columns(3)
     items = [
-        ('💵', 'Total Vendido',  f"R$ {df['valor'].sum():,.2f}"),
-        ('💸', 'Total Comissão', f"R$ {df['valor_comissao'].sum():,.2f}"),
+        ('💵', 'Total Vendido',  _brl(df['valor'].sum())),
+        ('💸', 'Total Comissão', _brl(df['valor_comissao'].sum())),
         ('📦', 'Nº Pedidos',     str(len(df))),
     ]
     for col, (icon, label, value) in zip(cols, items):
@@ -125,8 +129,8 @@ def render_table(df: pd.DataFrame):
         'faturamento': 'Faturamento',
     }
     display = df[list(cols_map)].rename(columns=cols_map).copy()
-    display['Valor (R$)'] = display['Valor (R$)'].map('{:,.2f}'.format)
-    display['Valor Comissão (R$)'] = display['Valor Comissão (R$)'].map('{:,.2f}'.format)
+    display['Valor (R$)'] = display['Valor (R$)'].map(_brl)
+    display['Valor Comissão (R$)'] = display['Valor Comissão (R$)'].map(_brl)
     display['Comissão %'] = display['Comissão %'].astype(str) + '%'
     st.dataframe(display, use_container_width=True, hide_index=True)
 
@@ -208,9 +212,9 @@ def main():
 
         proj = pd.DataFrame({
             'Mês': MONTHS,
-            'JURATOYS (R$)': [f"{data['monthly_juratoys'].get(m, 0):,.2f}" for m in MONTHS],
-            'MAPED (R$)':    [f"{data['monthly_maped'].get(m, 0):,.2f}" for m in MONTHS],
-            'Total (R$)':    [f"{data['monthly_totals'].get(m, 0):,.2f}" for m in MONTHS],
+            'JURATOYS (R$)': [_brl(data['monthly_juratoys'].get(m, 0)) for m in MONTHS],
+            'MAPED (R$)':    [_brl(data['monthly_maped'].get(m, 0)) for m in MONTHS],
+            'Total (R$)':    [_brl(data['monthly_totals'].get(m, 0)) for m in MONTHS],
         })
         st.dataframe(proj, use_container_width=True, hide_index=True)
 
