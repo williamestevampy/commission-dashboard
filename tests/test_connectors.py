@@ -163,6 +163,27 @@ def test_csv_connector_missing_file():
     assert conn.test_connection() != ''
 
 
+from connectors.google_sheets import GoogleSheetsConnector
+
+
+def test_google_sheets_missing_dep_message(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def mock_import(name, *args, **kwargs):
+        if name in ('gspread', 'google.oauth2.service_account'):
+            raise ImportError('No module named gspread')
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', mock_import)
+    conn = GoogleSheetsConnector(
+        config={'spreadsheet_id': 'abc', 'sheet_name': 'Plan1', 'credentials_file': 'cred.json'},
+        schema=_SCHEMA,
+    )
+    err = conn.test_connection()
+    assert 'gspread' in err
+
+
 from connectors.mysql import MySQLConnector
 
 
