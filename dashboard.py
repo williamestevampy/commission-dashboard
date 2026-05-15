@@ -1,0 +1,235 @@
+import os
+import datetime
+import pandas as pd
+import streamlit as st
+
+from data_loader import load_data, MONTHS, EXCEL_PATH
+from charts import (
+    chart_monthly_totals,
+    chart_empresa_donut,
+    chart_by_rate,
+    chart_monthly_empresa,
+    chart_top10,
+    chart_maped_by_rate,
+    chart_monthly_comparison,
+)
+from pdf_export import generate_pdf
+from logo_utils import logo_to_bytes
+
+LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logo_wbl.png')
+
+st.set_page_config(
+    page_title='Dashboard WBL PRIME',
+    page_icon='📊',
+    layout='wide',
+    initial_sidebar_state='expanded',
+)
+
+st.markdown("""
+<style>
+[data-testid="stAppViewContainer"] { background-color: #0D1117; }
+[data-testid="stSidebar"] { background-color: #1A1F2E; border-right: 1px solid #2D3748; }
+[data-testid="stSidebar"] * { color: #E2E8F0 !important; }
+[data-testid="stTabs"] button { color: #A0AEC0; font-weight: 600; font-size: 0.95rem; }
+[data-testid="stTabs"] button[aria-selected="true"] {
+    color: #4F8EF7; border-bottom: 2px solid #4F8EF7;
+}
+.metric-card {
+    background: linear-gradient(135deg, #1A1F2E 0%, #2D3748 100%);
+    border: 1px solid #4F8EF7;
+    border-radius: 12px;
+    padding: 18px 12px;
+    text-align: center;
+    margin-bottom: 8px;
+}
+.metric-value { font-size: 1.6rem; font-weight: 800; color: #4F8EF7; }
+.metric-value-purple { font-size: 1.6rem; font-weight: 800; color: #7C3AED; }
+.metric-label { font-size: 0.8rem; color: #A0AEC0; margin-top: 4px; }
+.metric-icon { font-size: 1.5rem; margin-bottom: 4px; }
+h1, h2, h3 { color: #E2E8F0 !important; }
+p, div { color: #CBD5E0; }
+[data-testid="stDataFrame"] { background-color: #1A1F2E; }
+.stButton > button {
+    background: linear-gradient(135deg, #1B3A6B, #4F8EF7);
+    color: white; border: none; border-radius: 8px;
+    font-weight: 600; padding: 8px 20px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=30)
+def get_data():
+    return load_data()
+
+
+def _card(icon: str, label: str, value: str, color_class: str = 'metric-value') -> str:
+    return (
+        f'<div class="metric-card">'
+        f'<div class="metric-icon">{icon}</div>'
+        f'<div class="{color_class}">{value}</div>'
+        f'<div class="metric-label">{label}</div>'
+        f'</div>'
+    )
+
+
+def render_sidebar():
+    with st.sidebar:
+        if os.path.exists(LOGO_PATH):
+            st.image(logo_to_bytes(LOGO_PATH), use_column_width=True)
+        st.divider()
+        st.markdown('### Análise de Comissões')
+        st.caption(f'Arquivo: {os.path.basename(EXCEL_PATH)}')
+        st.divider()
+        if st.button('🔄 Atualizar Dados'):
+            st.cache_data.clear()
+            st.rerun()
+        st.caption('Auto-atualiza a cada 30 segundos')
+
+
+def render_kpi_row(kpis: dict, num_clients: int):
+    cols = st.columns(5)
+    cards = [
+        ('💰', 'Total Vendido',    f"R$ {kpis['total_vendido']:,.2f}"),
+        ('🏆', 'Total Comissão',   f"R$ {kpis['total_comissao']:,.2f}"),
+        ('✅', 'Total Faturado',   f"R$ {kpis['total_faturado']:,.2f}"),
+        ('⏳', 'Saldo a Receber',  f"R$ {kpis['saldo_receber']:,.2f}"),
+        ('👥', 'Nº Clientes',      str(num_clients)),
+    ]
+    for col, (icon, label, value) in zip(cols, cards):
+        col.markdown(_card(icon, label, value), unsafe_allow_html=True)
+
+
+def render_empresa_kpis(df, color_class: str):
+    cols = st.columns(3)
+    items = [
+        ('💵', 'Total Vendido',  f"R$ {df['valor'].sum():,.2f}"),
+        ('💸', 'Total Comissão', f"R$ {df['valor_comissao'].sum():,.2f}"),
+        ('📦', 'Nº Pedidos',     str(len(df))),
+    ]
+    for col, (icon, label, value) in zip(cols, items):
+        col.markdown(_card(icon, label, value, color_class), unsafe_allow_html=True)
+
+
+def render_table(df: pd.DataFrame):
+    cols_map = {
+        'cliente': 'Cliente',
+        'data_pedido': 'Data Pedido',
+        'valor': 'Valor (R$)',
+        'comissao_pct': 'Comissão %',
+        'valor_comissao': 'Valor Comissão (R$)',
+        'parcelas': 'Parcelas',
+        'faturamento': 'Faturamento',
+    }
+    display = df[list(cols_map)].rename(columns=cols_map).copy()
+    display['Valor (R$)'] = display['Valor (R$)'].map('{:,.2f}'.format)
+    display['Valor Comissão (R$)'] = display['Valor Comissão (R$)'].map('{:,.2f}'.format)
+    display['Comissão %'] = display['Comissão %'].astype(str) + '%'
+    st.dataframe(display, use_container_width=True, hide_index=True)
+
+
+def main():
+    render_sidebar()
+
+    try:
+        data = get_data()
+    except FileNotFoundError:
+        st.error(f'Arquivo não encontrado: `{EXCEL_PATH}`')
+        st.info('Verifique se o arquivo Excel está no caminho correto e tente novamente.')
+        st.stop()
+
+    tab1, tab2, tab3, tab4 = st.tabs([
+        '📊  Resumo Geral',
+        '🔵  JURATOYS',
+        '🟣  MAPED',
+        '📅  Projeção Mensal',
+    ])
+
+    # ── Resumo Geral ──────────────────────────────────────────────────────────
+    with tab1:
+        st.markdown('## Resumo Geral — WBL PRIME')
+        render_kpi_row(data['kpis'], data['num_clients'])
+        st.markdown('---')
+        c1, c2 = st.columns([2, 1])
+        with c1:
+            st.plotly_chart(chart_monthly_totals(data['monthly_totals']),
+                            use_container_width=True)
+        with c2:
+            st.plotly_chart(chart_empresa_donut(data['df']),
+                            use_container_width=True)
+        st.plotly_chart(chart_by_rate(data['by_rate']), use_container_width=True)
+
+    # ── JURATOYS ──────────────────────────────────────────────────────────────
+    with tab2:
+        st.markdown('## JURATOYS')
+        render_empresa_kpis(data['df_juratoys'], 'metric-value')
+        st.markdown('---')
+        st.plotly_chart(
+            chart_monthly_empresa(data['monthly_juratoys'], 'JURATOYS', '#4F8EF7'),
+            use_container_width=True,
+        )
+        c1, c2 = st.columns([1, 1])
+        with c1:
+            st.plotly_chart(chart_top10(data['df_juratoys'], 'JURATOYS'),
+                            use_container_width=True)
+        with c2:
+            st.markdown('#### Clientes')
+            render_table(data['df_juratoys'])
+
+    # ── MAPED ─────────────────────────────────────────────────────────────────
+    with tab3:
+        st.markdown('## MAPED')
+        render_empresa_kpis(data['df_maped'], 'metric-value-purple')
+        st.markdown('---')
+        st.plotly_chart(
+            chart_monthly_empresa(data['monthly_maped'], 'MAPED', '#7C3AED'),
+            use_container_width=True,
+        )
+        c1, c2 = st.columns([1, 1])
+        with c1:
+            st.plotly_chart(chart_maped_by_rate(data['df_maped']),
+                            use_container_width=True)
+        with c2:
+            st.plotly_chart(chart_top10(data['df_maped'], 'MAPED'),
+                            use_container_width=True)
+        st.markdown('#### Clientes')
+        render_table(data['df_maped'])
+
+    # ── Projeção Mensal ───────────────────────────────────────────────────────
+    with tab4:
+        st.markdown('## Projeção Mensal de Comissões')
+        st.plotly_chart(
+            chart_monthly_comparison(data['monthly_juratoys'], data['monthly_maped']),
+            use_container_width=True,
+        )
+
+        proj = pd.DataFrame({
+            'Mês': MONTHS,
+            'JURATOYS (R$)': [f"{data['monthly_juratoys'].get(m, 0):,.2f}" for m in MONTHS],
+            'MAPED (R$)':    [f"{data['monthly_maped'].get(m, 0):,.2f}" for m in MONTHS],
+            'Total (R$)':    [f"{data['monthly_totals'].get(m, 0):,.2f}" for m in MONTHS],
+        })
+        st.dataframe(proj, use_container_width=True, hide_index=True)
+
+        st.markdown('---')
+        st.markdown('### 📄 Exportar Relatório PDF')
+        if st.button('⬇️ Gerar PDF — Projeção Mensal'):
+            with st.spinner('Gerando PDF...'):
+                pdf_bytes = generate_pdf(
+                    kpis=data['kpis'],
+                    monthly_totals=data['monthly_totals'],
+                    monthly_juratoys=data['monthly_juratoys'],
+                    monthly_maped=data['monthly_maped'],
+                    logo_path=LOGO_PATH,
+                )
+            filename = f"projecao_wbl_{datetime.datetime.now().strftime('%Y%m%d')}.pdf"
+            st.download_button(
+                label='📥 Clique aqui para baixar o PDF',
+                data=pdf_bytes,
+                file_name=filename,
+                mime='application/pdf',
+            )
+
+
+if __name__ == '__main__':
+    main()
