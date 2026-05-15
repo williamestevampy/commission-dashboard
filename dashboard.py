@@ -31,12 +31,25 @@ if 'dark_mode' not in st.session_state:
 
 # ── CSS dinâmico (dark ou light) ─────────────────────────────────────────────
 _DARK_CSS = """
-[data-testid="stAppViewContainer"] { background-color: #0D1117; }
+/* Header e barra superior */
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"] { background-color: #0D1117 !important; }
+
+/* Corpo principal */
+[data-testid="stAppViewContainer"],
+.stApp { background-color: #0D1117; }
+
+/* Sidebar */
 [data-testid="stSidebar"] { background-color: #1A1F2E; border-right: 1px solid #2D3748; }
 [data-testid="stSidebar"] * { color: #E2E8F0 !important; }
 [data-testid="stSidebar"] img { filter: brightness(0) invert(1); }
+
+/* Abas */
 [data-testid="stTabs"] button { color: #A0AEC0; font-weight: 600; font-size: 0.95rem; }
 [data-testid="stTabs"] button[aria-selected="true"] { color: #4F8EF7; border-bottom: 2px solid #4F8EF7; }
+
+/* Cards KPI */
 .metric-card {
     background: linear-gradient(135deg, #1A1F2E 0%, #2D3748 100%);
     border: 1px solid #4F8EF7; border-radius: 12px;
@@ -46,9 +59,22 @@ _DARK_CSS = """
 .metric-value-purple { font-size: 1.6rem; font-weight: 800; color: #7C3AED; }
 .metric-label  { font-size: 0.8rem; color: #A0AEC0; margin-top: 4px; }
 .metric-icon   { font-size: 1.5rem; margin-bottom: 4px; }
+
+/* Textos gerais */
 h1, h2, h3 { color: #E2E8F0 !important; }
 p, div { color: #CBD5E0; }
 [data-testid="stDataFrame"] { background-color: #1A1F2E; }
+
+/* Botão tema */
+.btn-tema > button {
+    background: #2D3748 !important; color: #E2E8F0 !important;
+    border: 1px solid #4F8EF7 !important; border-radius: 8px !important;
+    font-weight: 600 !important; width: 100% !important;
+    padding: 10px 0 !important; font-size: 0.9rem !important;
+}
+.btn-tema > button:hover { background: #4F8EF7 !important; color: white !important; }
+
+/* Outros botões */
 .stButton > button {
     background: linear-gradient(135deg, #1B3A6B, #4F8EF7);
     color: white; border: none; border-radius: 8px;
@@ -57,12 +83,25 @@ p, div { color: #CBD5E0; }
 """
 
 _LIGHT_CSS = """
-[data-testid="stAppViewContainer"] { background-color: #F8FAFC; }
+/* Header e barra superior */
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"] { background-color: #F8FAFC !important; }
+
+/* Corpo principal */
+[data-testid="stAppViewContainer"],
+.stApp { background-color: #F8FAFC; }
+
+/* Sidebar */
 [data-testid="stSidebar"] { background-color: #FFFFFF; border-right: 1px solid #E2E8F0; }
 [data-testid="stSidebar"] * { color: #1E293B !important; }
-[data-testid="stSidebar"] img { filter: none; }
+[data-testid="stSidebar"] img { filter: none !important; }
+
+/* Abas */
 [data-testid="stTabs"] button { color: #64748B; font-weight: 600; font-size: 0.95rem; }
 [data-testid="stTabs"] button[aria-selected="true"] { color: #4F8EF7; border-bottom: 2px solid #4F8EF7; }
+
+/* Cards KPI */
 .metric-card {
     background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px;
     padding: 18px 12px; text-align: center; margin-bottom: 8px;
@@ -72,9 +111,22 @@ _LIGHT_CSS = """
 .metric-value-purple { font-size: 1.6rem; font-weight: 800; color: #7C3AED; }
 .metric-label  { font-size: 0.8rem; color: #64748B; margin-top: 4px; }
 .metric-icon   { font-size: 1.5rem; margin-bottom: 4px; }
+
+/* Textos gerais */
 h1, h2, h3 { color: #1E293B !important; }
 p, div { color: #334155; }
 [data-testid="stDataFrame"] { background-color: #FFFFFF; }
+
+/* Botão tema */
+.btn-tema > button {
+    background: #FFFFFF !important; color: #1E293B !important;
+    border: 1.5px solid #1B3A6B !important; border-radius: 8px !important;
+    font-weight: 600 !important; width: 100% !important;
+    padding: 10px 0 !important; font-size: 0.9rem !important;
+}
+.btn-tema > button:hover { background: #1B3A6B !important; color: white !important; }
+
+/* Outros botões */
 .stButton > button {
     background: linear-gradient(135deg, #1B3A6B, #4F8EF7);
     color: white; border: none; border-radius: 8px;
@@ -113,14 +165,13 @@ def render_sidebar():
             st.image(logo_to_bytes(LOGO_PATH), use_container_width=True)
         st.divider()
 
-        # Toggle modo claro/escuro
-        novo_modo = st.toggle(
-            '🌙 Modo Escuro' if st.session_state.dark_mode else '☀️ Modo Claro',
-            value=st.session_state.dark_mode,
-        )
-        if novo_modo != st.session_state.dark_mode:
-            st.session_state.dark_mode = novo_modo
+        # Botão de alternância de tema — visível em ambos os modos
+        label = '☀️  Mudar para Modo Claro' if st.session_state.dark_mode else '🌙  Mudar para Modo Escuro'
+        st.markdown('<div class="btn-tema">', unsafe_allow_html=True)
+        if st.button(label, key='btn_tema', use_container_width=True):
+            st.session_state.dark_mode = not st.session_state.dark_mode
             st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
 
         st.divider()
         st.markdown('### Análise de Comissões')
