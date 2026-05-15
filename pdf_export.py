@@ -19,13 +19,18 @@ _DGRAY = (60, 60, 80)
 _BLUE = '#4F8EF7'
 _PURPLE = '#7C3AED'
 
+# Fontes Arial do Windows — suportam acentuação portuguesa
+_FONT_REGULAR = r'C:\Windows\Fonts\arial.ttf'
+_FONT_BOLD = r'C:\Windows\Fonts\arialbd.ttf'
+_FONT_ITALIC = r'C:\Windows\Fonts\ariali.ttf'
+
 
 def _fmt(v: float) -> str:
     return f'R$ {v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
 def _chart_png(monthly_juratoys: dict, monthly_maped: dict) -> bytes:
-    """Gera gráfico de barras comparativo usando matplotlib (sem kaleido)."""
+    """Gráfico de barras comparativo com matplotlib."""
     fig, ax = plt.subplots(figsize=(11, 3.8))
 
     x = list(range(len(MONTHS)))
@@ -40,7 +45,7 @@ def _chart_png(monthly_juratoys: dict, monthly_maped: dict) -> bytes:
     ax.set_xticks(x)
     ax.set_xticklabels(MONTHS, rotation=45, ha='right', fontsize=7)
     ax.set_ylabel('Comissão (R$)', fontsize=8)
-    ax.set_title('Projecao Mensal de Comissoes - JURATOYS vs MAPED',
+    ax.set_title('Projeção Mensal de Comissões — JURATOYS vs MAPED',
                  fontsize=10, color='#1B3A6B', fontweight='bold', pad=10)
     ax.legend(fontsize=8, loc='upper left')
     ax.yaxis.set_major_formatter(mtick.FuncFormatter(
@@ -66,20 +71,32 @@ class _PDF(FPDF):
         self._logo = logo_path
         self.set_auto_page_break(auto=True, margin=20)
 
+        # Carrega Arial com suporte a Unicode (acentuação portuguesa)
+        if os.path.exists(_FONT_REGULAR):
+            self.add_font('Arial', '', _FONT_REGULAR)
+            self.add_font('Arial', 'B', _FONT_BOLD)
+            self.add_font('Arial', 'I', _FONT_ITALIC)
+            self._f = 'Arial'
+        else:
+            self._f = 'Helvetica'  # fallback sem acentos
+
+    def _set(self, style: str = '', size: int = 10):
+        self.set_font(self._f, style, size)
+
     def header(self):
         # Logo quadrado 1024x1024px — w=30mm → height=30mm, ends at y=35
         _LOGO_W = 30
         if os.path.exists(self._logo):
             self.image(self._logo, x=10, y=5, w=_LOGO_W)
 
-        # Título à direita do logo, alinhado ao centro da página
-        self.set_font('Helvetica', 'B', 14)
+        # Título à direita do logo
+        self._set('B', 14)
         self.set_text_color(*_NAVY)
         self.set_xy(44, 11)
-        self.cell(159, 8, 'Projecao de Comissoes - WBL PRIME', align='C')
+        self.cell(159, 8, 'Projeção de Comissões — WBL PRIME', align='C')
 
-        # Data gerada
-        self.set_font('Helvetica', '', 8)
+        # Data de geração
+        self._set('', 8)
         self.set_text_color(*_DGRAY)
         self.set_xy(44, 22)
         self.cell(159, 5, f'Gerado em: {datetime.now().strftime("%d/%m/%Y  %H:%M")}', align='C')
@@ -89,51 +106,51 @@ class _PDF(FPDF):
         self.set_line_width(0.6)
         self.line(10, 38, 200, 38)
 
-        # Posiciona cursor abaixo do cabeçalho
+        # Cursor abaixo do cabeçalho
         self.set_y(42)
 
     def footer(self):
         self.set_y(-14)
-        self.set_font('Helvetica', 'I', 8)
+        self._set('I', 8)
         self.set_text_color(*_DGRAY)
-        self.cell(0, 10, f'Pagina {self.page_no()}', align='C')
+        self.cell(0, 10, f'Página {self.page_no()}', align='C')
 
 
 def _draw_resumo(pdf: _PDF, kpis: dict) -> None:
-    pdf.set_font('Helvetica', 'B', 12)
+    pdf._set('B', 12)
     pdf.set_text_color(*_NAVY)
-    pdf.cell(0, 8, 'Resumo Executivo', new_x='LMARGIN', new_y='NEXT')  # sem acentos no Helvetica
+    pdf.cell(0, 8, 'Resumo Executivo', new_x='LMARGIN', new_y='NEXT')
     pdf.ln(2)
 
     for label, value in [
         ('Total Vendido', kpis['total_vendido']),
-        ('Total Comissao', kpis['total_comissao']),
+        ('Total Comissão', kpis['total_comissao']),
         ('Total Faturado', kpis['total_faturado']),
         ('Saldo a Receber', kpis['saldo_receber']),
     ]:
         pdf.set_fill_color(*_LGRAY)
         pdf.set_text_color(*_DGRAY)
-        pdf.set_font('Helvetica', '', 10)
+        pdf._set('', 10)
         pdf.cell(85, 9, label, border=0, fill=True)
-        pdf.set_font('Helvetica', 'B', 10)
+        pdf._set('B', 10)
         pdf.set_text_color(*_NAVY)
         pdf.cell(65, 9, _fmt(value), border=0, fill=True, new_x='LMARGIN', new_y='NEXT')
     pdf.ln(6)
 
 
 def _draw_tabela(pdf: _PDF, monthly_juratoys: dict, monthly_maped: dict, monthly_totals: dict) -> None:
-    pdf.set_font('Helvetica', 'B', 12)
+    pdf._set('B', 12)
     pdf.set_text_color(*_NAVY)
-    pdf.cell(0, 8, 'Projecao Mensal de Comissoes', new_x='LMARGIN', new_y='NEXT')
+    pdf.cell(0, 8, 'Projeção Mensal de Comissões', new_x='LMARGIN', new_y='NEXT')
     pdf.ln(2)
 
     col_w = [48, 46, 46, 46]
 
     # Cabeçalho da tabela
-    pdf.set_font('Helvetica', 'B', 9)
+    pdf._set('B', 9)
     pdf.set_fill_color(*_NAVY)
     pdf.set_text_color(*_WHITE)
-    for h, w in zip(['Mes', 'JURATOYS', 'MAPED', 'Total'], col_w):
+    for h, w in zip(['Mês', 'JURATOYS', 'MAPED', 'Total'], col_w):
         pdf.cell(w, 9, h, border=1, fill=True, align='C')
     pdf.ln()
 
@@ -150,7 +167,7 @@ def _draw_tabela(pdf: _PDF, monthly_juratoys: dict, monthly_maped: dict, monthly
 
         pdf.set_fill_color(*(_LGRAY if fill else _WHITE))
         pdf.set_text_color(*_DGRAY)
-        pdf.set_font('Helvetica', '', 9)
+        pdf._set('', 9)
         pdf.cell(col_w[0], 7, month, border=1, fill=True)
         pdf.cell(col_w[1], 7, _fmt(j), border=1, fill=True, align='R')
         pdf.cell(col_w[2], 7, _fmt(m), border=1, fill=True, align='R')
@@ -159,7 +176,7 @@ def _draw_tabela(pdf: _PDF, monthly_juratoys: dict, monthly_maped: dict, monthly
         fill = not fill
 
     # Linha de total
-    pdf.set_font('Helvetica', 'B', 9)
+    pdf._set('B', 9)
     pdf.set_fill_color(*_NAVY)
     pdf.set_text_color(*_WHITE)
     pdf.cell(col_w[0], 9, 'TOTAL', border=1, fill=True)
@@ -172,9 +189,9 @@ def _draw_grafico(pdf: _PDF, monthly_juratoys: dict, monthly_maped: dict) -> Non
     if pdf.get_y() > 200:
         pdf.add_page()
 
-    pdf.set_font('Helvetica', 'B', 12)
+    pdf._set('B', 12)
     pdf.set_text_color(*_NAVY)
-    pdf.cell(0, 8, 'Grafico - Projecao por Empresa', new_x='LMARGIN', new_y='NEXT')
+    pdf.cell(0, 8, 'Gráfico — Projeção por Empresa', new_x='LMARGIN', new_y='NEXT')
     pdf.ln(3)
 
     img_bytes = _chart_png(monthly_juratoys, monthly_maped)
