@@ -25,28 +25,27 @@ st.set_page_config(
     initial_sidebar_state='expanded',
 )
 
-st.markdown("""
-<style>
+# ── Estado inicial do tema ────────────────────────────────────────────────────
+if 'dark_mode' not in st.session_state:
+    st.session_state.dark_mode = True
+
+# ── CSS dinâmico (dark ou light) ─────────────────────────────────────────────
+_DARK_CSS = """
 [data-testid="stAppViewContainer"] { background-color: #0D1117; }
 [data-testid="stSidebar"] { background-color: #1A1F2E; border-right: 1px solid #2D3748; }
 [data-testid="stSidebar"] * { color: #E2E8F0 !important; }
 [data-testid="stSidebar"] img { filter: brightness(0) invert(1); }
 [data-testid="stTabs"] button { color: #A0AEC0; font-weight: 600; font-size: 0.95rem; }
-[data-testid="stTabs"] button[aria-selected="true"] {
-    color: #4F8EF7; border-bottom: 2px solid #4F8EF7;
-}
+[data-testid="stTabs"] button[aria-selected="true"] { color: #4F8EF7; border-bottom: 2px solid #4F8EF7; }
 .metric-card {
     background: linear-gradient(135deg, #1A1F2E 0%, #2D3748 100%);
-    border: 1px solid #4F8EF7;
-    border-radius: 12px;
-    padding: 18px 12px;
-    text-align: center;
-    margin-bottom: 8px;
+    border: 1px solid #4F8EF7; border-radius: 12px;
+    padding: 18px 12px; text-align: center; margin-bottom: 8px;
 }
-.metric-value { font-size: 1.6rem; font-weight: 800; color: #4F8EF7; }
+.metric-value        { font-size: 1.6rem; font-weight: 800; color: #4F8EF7; }
 .metric-value-purple { font-size: 1.6rem; font-weight: 800; color: #7C3AED; }
-.metric-label { font-size: 0.8rem; color: #A0AEC0; margin-top: 4px; }
-.metric-icon { font-size: 1.5rem; margin-bottom: 4px; }
+.metric-label  { font-size: 0.8rem; color: #A0AEC0; margin-top: 4px; }
+.metric-icon   { font-size: 1.5rem; margin-bottom: 4px; }
 h1, h2, h3 { color: #E2E8F0 !important; }
 p, div { color: #CBD5E0; }
 [data-testid="stDataFrame"] { background-color: #1A1F2E; }
@@ -55,15 +54,45 @@ p, div { color: #CBD5E0; }
     color: white; border: none; border-radius: 8px;
     font-weight: 600; padding: 8px 20px;
 }
-</style>
-""", unsafe_allow_html=True)
+"""
+
+_LIGHT_CSS = """
+[data-testid="stAppViewContainer"] { background-color: #F8FAFC; }
+[data-testid="stSidebar"] { background-color: #FFFFFF; border-right: 1px solid #E2E8F0; }
+[data-testid="stSidebar"] * { color: #1E293B !important; }
+[data-testid="stSidebar"] img { filter: none; }
+[data-testid="stTabs"] button { color: #64748B; font-weight: 600; font-size: 0.95rem; }
+[data-testid="stTabs"] button[aria-selected="true"] { color: #4F8EF7; border-bottom: 2px solid #4F8EF7; }
+.metric-card {
+    background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px;
+    padding: 18px 12px; text-align: center; margin-bottom: 8px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+.metric-value        { font-size: 1.6rem; font-weight: 800; color: #4F8EF7; }
+.metric-value-purple { font-size: 1.6rem; font-weight: 800; color: #7C3AED; }
+.metric-label  { font-size: 0.8rem; color: #64748B; margin-top: 4px; }
+.metric-icon   { font-size: 1.5rem; margin-bottom: 4px; }
+h1, h2, h3 { color: #1E293B !important; }
+p, div { color: #334155; }
+[data-testid="stDataFrame"] { background-color: #FFFFFF; }
+.stButton > button {
+    background: linear-gradient(135deg, #1B3A6B, #4F8EF7);
+    color: white; border: none; border-radius: 8px;
+    font-weight: 600; padding: 8px 20px;
+}
+"""
+
+dark = st.session_state.dark_mode
+st.markdown(f'<style>{_DARK_CSS if dark else _LIGHT_CSS}</style>', unsafe_allow_html=True)
 
 
+# ── Cache de dados ────────────────────────────────────────────────────────────
 @st.cache_data(ttl=30)
 def get_data():
     return load_data()
 
 
+# ── Helpers de UI ─────────────────────────────────────────────────────────────
 def _brl(v: float) -> str:
     return f'R$ {v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
@@ -83,6 +112,17 @@ def render_sidebar():
         if os.path.exists(LOGO_PATH):
             st.image(logo_to_bytes(LOGO_PATH), use_container_width=True)
         st.divider()
+
+        # Toggle modo claro/escuro
+        novo_modo = st.toggle(
+            '🌙 Modo Escuro' if st.session_state.dark_mode else '☀️ Modo Claro',
+            value=st.session_state.dark_mode,
+        )
+        if novo_modo != st.session_state.dark_mode:
+            st.session_state.dark_mode = novo_modo
+            st.rerun()
+
+        st.divider()
         st.markdown('### Análise de Comissões')
         st.caption(f'Arquivo: {os.path.basename(EXCEL_PATH)}')
         st.divider()
@@ -95,11 +135,11 @@ def render_sidebar():
 def render_kpi_row(kpis: dict, num_clients: int):
     cols = st.columns(5)
     cards = [
-        ('💰', 'Total Vendido',    _brl(kpis['total_vendido'])),
-        ('🏆', 'Total Comissão',   _brl(kpis['total_comissao'])),
-        ('✅', 'Total Faturado',   _brl(kpis['total_faturado'])),
-        ('⏳', 'Saldo a Receber',  _brl(kpis['saldo_receber'])),
-        ('👥', 'Nº Clientes',      str(num_clients)),
+        ('💰', 'Total Vendido',   _brl(kpis['total_vendido'])),
+        ('🏆', 'Total Comissão',  _brl(kpis['total_comissao'])),
+        ('✅', 'Total Faturado',  _brl(kpis['total_faturado'])),
+        ('⏳', 'Saldo a Receber', _brl(kpis['saldo_receber'])),
+        ('👥', 'Nº Clientes',     str(num_clients)),
     ]
     for col, (icon, label, value) in zip(cols, cards):
         col.markdown(_card(icon, label, value), unsafe_allow_html=True)
@@ -130,14 +170,15 @@ def render_table(df: pd.DataFrame):
         'faturamento': 'Faturamento',
     }
     display = df[list(cols_map)].rename(columns=cols_map).copy()
-    display['Valor (R$)'] = display['Valor (R$)'].map(_brl)
+    display['Valor (R$)']          = display['Valor (R$)'].map(_brl)
     display['Valor Comissão (R$)'] = display['Valor Comissão (R$)'].map(_brl)
-    display['Comissão %'] = display['Comissão %'].astype(str) + '%'
+    display['Comissão %']          = display['Comissão %'].astype(str) + '%'
     st.dataframe(display, use_container_width=True, hide_index=True)
 
 
 def main():
     render_sidebar()
+    d = st.session_state.dark_mode  # atalho para passar aos gráficos
 
     try:
         data = get_data()
@@ -160,12 +201,12 @@ def main():
         st.markdown('---')
         c1, c2 = st.columns([2, 1])
         with c1:
-            st.plotly_chart(chart_monthly_totals(data['monthly_totals']),
+            st.plotly_chart(chart_monthly_totals(data['monthly_totals'], d),
                             use_container_width=True)
         with c2:
-            st.plotly_chart(chart_empresa_donut(data['df']),
+            st.plotly_chart(chart_empresa_donut(data['df'], d),
                             use_container_width=True)
-        st.plotly_chart(chart_by_rate(data['by_rate']), use_container_width=True)
+        st.plotly_chart(chart_by_rate(data['by_rate'], d), use_container_width=True)
 
     # ── JURATOYS ──────────────────────────────────────────────────────────────
     with tab2:
@@ -173,15 +214,15 @@ def main():
         render_empresa_kpis(data['df_juratoys'], 'metric-value')
         st.markdown('---')
         st.plotly_chart(
-            chart_monthly_empresa(data['monthly_juratoys'], 'JURATOYS', '#4F8EF7'),
+            chart_monthly_empresa(data['monthly_juratoys'], 'JURATOYS', '#4F8EF7', d),
             use_container_width=True,
         )
         c1, c2 = st.columns([1, 1])
         with c1:
-            st.plotly_chart(chart_taxa_empresa(data['df_juratoys'], 'JURATOYS'),
+            st.plotly_chart(chart_taxa_empresa(data['df_juratoys'], 'JURATOYS', d),
                             use_container_width=True)
         with c2:
-            st.plotly_chart(chart_top10(data['df_juratoys'], 'JURATOYS'),
+            st.plotly_chart(chart_top10(data['df_juratoys'], 'JURATOYS', d),
                             use_container_width=True)
         st.markdown('#### Clientes')
         render_table(data['df_juratoys'])
@@ -192,15 +233,15 @@ def main():
         render_empresa_kpis(data['df_maped'], 'metric-value-purple')
         st.markdown('---')
         st.plotly_chart(
-            chart_monthly_empresa(data['monthly_maped'], 'MAPED', '#7C3AED'),
+            chart_monthly_empresa(data['monthly_maped'], 'MAPED', '#7C3AED', d),
             use_container_width=True,
         )
         c1, c2 = st.columns([1, 1])
         with c1:
-            st.plotly_chart(chart_taxa_empresa(data['df_maped'], 'MAPED'),
+            st.plotly_chart(chart_taxa_empresa(data['df_maped'], 'MAPED', d),
                             use_container_width=True)
         with c2:
-            st.plotly_chart(chart_top10(data['df_maped'], 'MAPED'),
+            st.plotly_chart(chart_top10(data['df_maped'], 'MAPED', d),
                             use_container_width=True)
         st.markdown('#### Clientes')
         render_table(data['df_maped'])
@@ -209,15 +250,15 @@ def main():
     with tab4:
         st.markdown('## Projeção Mensal de Comissões')
         st.plotly_chart(
-            chart_monthly_comparison(data['monthly_juratoys'], data['monthly_maped']),
+            chart_monthly_comparison(data['monthly_juratoys'], data['monthly_maped'], d),
             use_container_width=True,
         )
 
         proj = pd.DataFrame({
-            'Mês': MONTHS,
+            'Mês':          MONTHS,
             'JURATOYS (R$)': [_brl(data['monthly_juratoys'].get(m, 0)) for m in MONTHS],
-            'MAPED (R$)':    [_brl(data['monthly_maped'].get(m, 0)) for m in MONTHS],
-            'Total (R$)':    [_brl(data['monthly_totals'].get(m, 0)) for m in MONTHS],
+            'MAPED (R$)':    [_brl(data['monthly_maped'].get(m, 0))    for m in MONTHS],
+            'Total (R$)':    [_brl(data['monthly_totals'].get(m, 0))   for m in MONTHS],
         })
         st.dataframe(proj, use_container_width=True, hide_index=True)
 
