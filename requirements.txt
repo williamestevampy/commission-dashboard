@@ -1,10 +1,13 @@
-streamlit>=1.35
-openpyxl>=3.1
+# Core (obrigatório)
+streamlit>=1.32
 pandas>=2.0
-numpy>=1.26
-plotly>=5.20
-fpdf2>=2.7
-kaleido==0.2.1
-Pillow>=10.0
-mysql-connector-python>=8.0
-pytest>=8.0
+openpyxl>=3.1
+plotly>=5.0
+matplotlib>=3.8
+pytest>=9.0
+
+# Conectores opcionais — instale apenas o que precisar:
+# MySQL/MariaDB:   py -m pip install mysql-connector-python
+# PostgreSQL:      py -m pip install psycopg2-binary
+# Google Sheets:   py -m pip install gspread google-auth
+# API REST:        py -m pip install requests

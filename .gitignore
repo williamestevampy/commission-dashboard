@@ -1,5 +1,21 @@
+# Banco local
+banco_comissoes.db
+*.db
+
+# Credenciais e ambiente
+.env
+credentials.json
+*.pem
+*.key
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
 *.egg-info/
-.streamlit/
+
+# Arquivos locais e gerados
+*.xlsx
+comissoes_mysql.sql
+teste_*.pdf
