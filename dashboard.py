@@ -3,7 +3,11 @@ import datetime
 import pandas as pd
 import streamlit as st
 
-from data_loader import load_data, load_config, save_config, test_mysql_connection, MONTHS, EXCEL_PATH
+from data_loader import (
+    load_data, load_config, save_config,
+    test_mysql_connection, test_postgresql_connection,
+    MONTHS, EXCEL_PATH,
+)
 from charts import (
     chart_monthly_totals,
     chart_empresa_donut,
@@ -25,7 +29,6 @@ st.set_page_config(
     initial_sidebar_state='expanded',
 )
 
-# ── Estado inicial do tema ────────────────────────────────────────────────────
 if 'dark_mode' not in st.session_state:
     st.session_state.dark_mode = True
 
@@ -138,13 +141,11 @@ dark = st.session_state.dark_mode
 st.markdown(f'<style>{_DARK_CSS if dark else _LIGHT_CSS}</style>', unsafe_allow_html=True)
 
 
-# ── Cache de dados ────────────────────────────────────────────────────────────
 @st.cache_data(ttl=30)
 def get_data():
     return load_data()
 
 
-# ── Helpers de UI ─────────────────────────────────────────────────────────────
 def _brl(v: float) -> str:
     return f'R$ {v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
@@ -160,109 +161,157 @@ def _card(icon: str, label: str, value: str, color_class: str = 'metric-value') 
 
 
 def render_fonte_dados():
-    """Painel expandível para trocar a fonte de dados."""
     cfg = load_config()
-    source = cfg.get('source', 'excel')
-    _OPTIONS = ['📄 Excel', '🗃️ SQLite (banco local)', '🗄️ MySQL / MariaDB']
-    _SOURCE_MAP = {'📄 Excel': 'excel', '🗃️ SQLite (banco local)': 'sqlite', '🗄️ MySQL / MariaDB': 'mysql'}
-    _IDX = {'excel': 0, 'sqlite': 1, 'mysql': 2}
+    source = cfg.get('source', 'sqlite')
+
+    _OPTIONS = [
+        '📄 Excel', '🗃️ SQLite', '🗄️ MySQL / MariaDB',
+        '🐘 PostgreSQL', '📋 CSV', '📊 Google Sheets', '🌐 API REST',
+    ]
+    _SOURCE_MAP = {
+        '📄 Excel': 'excel', '🗃️ SQLite': 'sqlite', '🗄️ MySQL / MariaDB': 'mysql',
+        '🐘 PostgreSQL': 'postgresql', '📋 CSV': 'csv',
+        '📊 Google Sheets': 'google_sheets', '🌐 API REST': 'api_rest',
+    }
+    _IDX = {v: i for i, v in enumerate(_SOURCE_MAP.values())}
 
     with st.expander('⚙️ Fonte de Dados', expanded=False):
         escolha = st.radio('Tipo de fonte:', _OPTIONS,
                            index=_IDX.get(source, 0), key='radio_fonte')
         fonte = _SOURCE_MAP[escolha]
 
-        # ── Excel ──────────────────────────────────────────────────────────
         if fonte == 'excel':
-            excel_path = st.text_input(
-                '📁 Caminho do arquivo Excel:',
-                value=cfg['excel'].get('path', EXCEL_PATH), key='excel_path',
-            )
-            excel_sheet = st.text_input(
-                '📋 Nome da aba:',
-                value=cfg['excel'].get('sheet', 'Planilha1'), key='excel_sheet',
-            )
+            excel_path = st.text_input('📁 Caminho do arquivo Excel:',
+                                       value=cfg['excel'].get('path', EXCEL_PATH), key='excel_path')
+            excel_sheet = st.text_input('📋 Nome da aba:',
+                                        value=cfg['excel'].get('sheet', 'Planilha1'), key='excel_sheet')
             if st.button('💾 Salvar', key='salvar_excel', use_container_width=True):
                 cfg['source'] = 'excel'
-                cfg['excel']  = {'path': excel_path, 'sheet': excel_sheet}
-                save_config(cfg)
-                st.cache_data.clear()
-                st.success('✅ Configuração salva! Recarregando...')
-                st.rerun()
+                cfg['excel'] = {'path': excel_path, 'sheet': excel_sheet}
+                save_config(cfg); st.cache_data.clear(); st.rerun()
 
-        # ── SQLite ─────────────────────────────────────────────────────────
         elif fonte == 'sqlite':
-            default_db = os.path.join(
-                os.path.dirname(os.path.abspath(__file__)), 'banco_comissoes.db'
-            )
-            sqlite_path = st.text_input(
-                '📂 Caminho do banco (.db):',
-                value=cfg.get('sqlite', {}).get('path', default_db), key='sqlite_path',
-            )
+            default_db = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'banco_comissoes.db')
+            sqlite_path = st.text_input('📂 Caminho do banco (.db):',
+                                        value=cfg.get('sqlite', {}).get('path', default_db), key='sqlite_path')
             db_existe = os.path.exists(sqlite_path)
             if db_existe:
-                size_kb = os.path.getsize(sqlite_path) // 1024
-                st.success(f'✅ Banco encontrado ({size_kb} KB)')
+                st.success(f'✅ Banco encontrado ({os.path.getsize(sqlite_path) // 1024} KB)')
             else:
-                st.warning('⚠️ Banco não encontrado. Execute primeiro:  `py excel_para_banco.py`')
-
-            if st.button('💾 Salvar', key='salvar_sqlite', use_container_width=True,
-                         disabled=not db_existe):
+                st.warning('⚠️ Banco não encontrado. Execute: `py excel_para_banco.py`')
+            if st.button('💾 Salvar', key='salvar_sqlite', use_container_width=True, disabled=not db_existe):
                 cfg['source'] = 'sqlite'
                 cfg['sqlite'] = {'path': sqlite_path}
-                save_config(cfg)
-                st.cache_data.clear()
-                st.success('✅ Configuração salva! Recarregando...')
-                st.rerun()
-
+                save_config(cfg); st.cache_data.clear(); st.rerun()
             st.divider()
             st.caption('Para criar o banco a partir do Excel, execute no terminal:')
             st.code('py excel_para_banco.py', language='bash')
 
-        # ── MySQL ──────────────────────────────────────────────────────────
-        else:
+        elif fonte == 'mysql':
             c1, c2 = st.columns([3, 1])
-            host     = c1.text_input('Host:', value=cfg['mysql'].get('host', 'localhost'), key='mysql_host')
-            port     = c2.text_input('Porta:', value=str(cfg['mysql'].get('port', 3306)), key='mysql_port')
-            database = st.text_input('Banco de dados:', value=cfg['mysql'].get('database', ''), key='mysql_db')
-            user     = st.text_input('Usuário:', value=cfg['mysql'].get('user', ''), key='mysql_user')
+            host = c1.text_input('Host:', value=cfg['mysql'].get('host', 'localhost'), key='mysql_host')
+            port = c2.text_input('Porta:', value=str(cfg['mysql'].get('port', 3306)), key='mysql_port')
+            database = st.text_input('Banco:', value=cfg['mysql'].get('database', ''), key='mysql_db')
+            user = st.text_input('Usuário:', value=cfg['mysql'].get('user', ''), key='mysql_user')
             password = st.text_input('Senha:', value=cfg['mysql'].get('password', ''),
                                      type='password', key='mysql_pwd')
-            query = st.text_area(
-                'Query SQL:',
-                value=cfg['mysql'].get('query', 'SELECT * FROM comissoes'),
-                key='mysql_query', height=80,
-            )
-            st.caption('Para importar os dados do Excel: execute `py excel_para_banco.py` '
-                       'e importe o arquivo `comissoes_mysql.sql` no seu servidor.')
-
-            c1, c2 = st.columns(2)
-            if c1.button('🔌 Testar', key='testar_mysql', use_container_width=True):
-                erro = test_mysql_connection({'host': host, 'port': port, 'database': database,
-                                              'user': user, 'password': password, 'query': query})
-                if erro:
-                    st.error(f'❌ {erro}')
-                else:
-                    st.success('✅ Conexão OK!')
-
-            if c2.button('💾 Salvar', key='salvar_mysql', use_container_width=True):
+            query = st.text_area('Query:', value=cfg['mysql'].get('query', 'SELECT * FROM comissoes'),
+                                 key='mysql_query', height=60)
+            c1b, c2b = st.columns(2)
+            if c1b.button('🔌 Testar', key='testar_mysql', use_container_width=True):
+                err = test_mysql_connection({'host': host, 'port': port, 'database': database,
+                                             'user': user, 'password': password, 'query': query})
+                st.error(f'❌ {err}') if err else st.success('✅ Conexão OK!')
+            if c2b.button('💾 Salvar', key='salvar_mysql', use_container_width=True):
                 cfg['source'] = 'mysql'
-                cfg['mysql']  = {'host': host, 'port': int(port or 3306), 'database': database,
+                cfg['mysql'] = {'host': host, 'port': int(port or 3306), 'database': database,
                                  'user': user, 'password': password, 'query': query}
-                save_config(cfg)
-                st.cache_data.clear()
-                st.success('✅ Configuração salva! Recarregando...')
-                st.rerun()
+                save_config(cfg); st.cache_data.clear(); st.rerun()
 
-        # ── Indicador da fonte ativa ───────────────────────────────────────
+        elif fonte == 'postgresql':
+            c1, c2 = st.columns([3, 1])
+            host = c1.text_input('Host:', value=cfg['postgresql'].get('host', 'localhost'), key='pg_host')
+            port = c2.text_input('Porta:', value=str(cfg['postgresql'].get('port', 5432)), key='pg_port')
+            database = st.text_input('Banco:', value=cfg['postgresql'].get('database', ''), key='pg_db')
+            user = st.text_input('Usuário:', value=cfg['postgresql'].get('user', ''), key='pg_user')
+            password = st.text_input('Senha:', value=cfg['postgresql'].get('password', ''),
+                                     type='password', key='pg_pwd')
+            query = st.text_area('Query:', value=cfg['postgresql'].get('query', 'SELECT * FROM comissoes'),
+                                 key='pg_query', height=60)
+            c1b, c2b = st.columns(2)
+            if c1b.button('🔌 Testar', key='testar_pg', use_container_width=True):
+                err = test_postgresql_connection({'host': host, 'port': port, 'database': database,
+                                                  'user': user, 'password': password, 'query': query})
+                st.error(f'❌ {err}') if err else st.success('✅ Conexão OK!')
+            if c2b.button('💾 Salvar', key='salvar_pg', use_container_width=True):
+                cfg['source'] = 'postgresql'
+                cfg['postgresql'] = {'host': host, 'port': int(port or 5432), 'database': database,
+                                      'user': user, 'password': password, 'query': query}
+                save_config(cfg); st.cache_data.clear(); st.rerun()
+
+        elif fonte == 'csv':
+            csv_path = st.text_input('📁 Caminho do CSV:',
+                                     value=cfg['csv'].get('path', './sample_data.csv'), key='csv_path')
+            sep = st.text_input('Separador:', value=cfg['csv'].get('separator', ','), key='csv_sep')
+            csv_existe = os.path.exists(csv_path)
+            st.success('✅ Arquivo encontrado') if csv_existe else st.warning('⚠️ Arquivo não encontrado.')
+            if st.button('💾 Salvar', key='salvar_csv', use_container_width=True, disabled=not csv_existe):
+                cfg['source'] = 'csv'
+                cfg['csv'] = {'path': csv_path, 'separator': sep}
+                save_config(cfg); st.cache_data.clear(); st.rerun()
+
+        elif fonte == 'google_sheets':
+            spreadsheet_id = st.text_input('ID da planilha:',
+                                           value=cfg['google_sheets'].get('spreadsheet_id', ''), key='gs_id')
+            sheet_name = st.text_input('Nome da aba:',
+                                       value=cfg['google_sheets'].get('sheet_name', 'Planilha1'), key='gs_sheet')
+            creds_file = st.text_input('Arquivo de credenciais:',
+                                       value=cfg['google_sheets'].get('credentials_file', 'credentials.json'),
+                                       key='gs_creds')
+            st.caption('Baixe o JSON da Google Cloud Console e coloque na pasta do projeto.')
+            if st.button('💾 Salvar', key='salvar_gs', use_container_width=True):
+                cfg['source'] = 'google_sheets'
+                cfg['google_sheets'] = {'spreadsheet_id': spreadsheet_id, 'sheet_name': sheet_name,
+                                        'credentials_file': creds_file}
+                save_config(cfg); st.cache_data.clear(); st.rerun()
+
+        elif fonte == 'api_rest':
+            url = st.text_input('URL da API:', value=cfg['api_rest'].get('url', ''), key='api_url')
+            method = st.selectbox('Método HTTP:', ['GET', 'POST'], key='api_method',
+                                  index=0 if cfg['api_rest'].get('method', 'GET') == 'GET' else 1)
+            data_path = st.text_input('Caminho para os dados no JSON (ex: data):',
+                                      value=cfg['api_rest'].get('data_path', 'data'), key='api_path')
+            st.caption('Adicione headers de autenticação diretamente no config.json se necessário.')
+            if st.button('💾 Salvar', key='salvar_api', use_container_width=True):
+                cfg['source'] = 'api_rest'
+                cfg['api_rest'] = {'url': url, 'method': method,
+                                   'headers': cfg['api_rest'].get('headers', {}), 'data_path': data_path}
+                save_config(cfg); st.cache_data.clear(); st.rerun()
+
         st.divider()
-        icons = {'excel': '📄', 'sqlite': '🗃️', 'mysql': '🗄️'}
-        labels = {
-            'excel':  f"Excel — {os.path.basename(cfg['excel'].get('path', ''))}",
-            'sqlite': f"SQLite — {os.path.basename(cfg.get('sqlite', {}).get('path', 'banco_comissoes.db'))}",
-            'mysql':  f"MySQL — {cfg['mysql'].get('database', '')}@{cfg['mysql'].get('host', '')}",
-        }
-        st.caption(f"{icons[source]} **Ativo:** {labels[source]}")
+        st.caption(f'**Ativo:** {source}')
+
+
+def render_schema_settings(data: dict):
+    cfg = load_config()
+    schema = cfg.get('schema', {})
+    all_companies = (
+        sorted(data['df']['empresa'].unique().tolist())
+        if not data['df'].empty else schema.get('companies', [])
+    )
+    with st.expander('🏢 Empresas & Período', expanded=False):
+        selected_companies = st.multiselect(
+            'Empresas para analisar:',
+            options=all_companies,
+            default=[c for c in schema.get('companies', all_companies) if c in all_companies],
+            key='schema_companies',
+        )
+        if st.button('💾 Salvar empresas', key='salvar_schema', use_container_width=True):
+            cfg['schema']['companies'] = selected_companies
+            save_config(cfg)
+            st.cache_data.clear()
+            st.success('✅ Schema salvo! Recarregando...')
+            st.rerun()
 
 
 def render_sidebar():
@@ -272,7 +321,6 @@ def render_sidebar():
             st.image(logo_to_bytes(LOGO_PATH), use_container_width=True)
         st.divider()
 
-        # Botão de alternância de tema — visível em ambos os modos
         label = '☀️  Mudar para Modo Claro' if st.session_state.dark_mode else '🌙  Mudar para Modo Escuro'
         st.markdown('<div class="btn-tema">', unsafe_allow_html=True)
         if st.button(label, key='btn_tema', use_container_width=True):
@@ -282,20 +330,14 @@ def render_sidebar():
 
         st.divider()
         st.markdown('### Análise de Comissões')
-        # Mostra a fonte ativa atual
-        fonte_ativa = cfg.get('source', 'excel')
-        if fonte_ativa == 'excel':
-            st.caption(f"📄 {os.path.basename(cfg['excel'].get('path', EXCEL_PATH))}")
-        else:
-            st.caption(f"🗄️ MySQL: {cfg['mysql'].get('database', '')}@{cfg['mysql'].get('host', '')}")
-
+        fonte_ativa = cfg.get('source', 'sqlite')
+        st.caption(f'🗄️ Fonte: {fonte_ativa}')
         st.divider()
         if st.button('🔄 Atualizar Dados'):
             st.cache_data.clear()
             st.rerun()
         st.caption('Auto-atualiza a cada 30 segundos')
         st.divider()
-
         render_fonte_dados()
 
 
@@ -315,8 +357,8 @@ def render_kpi_row(kpis: dict, num_clients: int):
 def render_empresa_kpis(df, color_class: str):
     cols = st.columns(3)
     items = [
-        ('💵', 'Total Vendido',  _brl(df['valor'].sum())),
-        ('💸', 'Total Comissão', _brl(df['valor_comissao'].sum())),
+        ('💵', 'Total Vendido',  _brl(float(df['valor'].sum()) if not df.empty else 0)),
+        ('💸', 'Total Comissão', _brl(float(df['valor_comissao'].sum()) if not df.empty else 0)),
         ('📦', 'Nº Pedidos',     str(len(df))),
     ]
     for col, (icon, label, value) in zip(cols, items):
@@ -336,98 +378,84 @@ def render_table(df: pd.DataFrame):
         'parcelas': 'Parcelas',
         'faturamento': 'Faturamento',
     }
-    display = df[list(cols_map)].rename(columns=cols_map).copy()
-    display['Valor (R$)']          = display['Valor (R$)'].map(_brl)
-    display['Valor Comissão (R$)'] = display['Valor Comissão (R$)'].map(_brl)
-    display['Comissão %']          = display['Comissão %'].astype(str) + '%'
+    available = {k: v for k, v in cols_map.items() if k in df.columns}
+    display = df[list(available)].rename(columns=available).copy()
+    if 'Valor (R$)' in display.columns:
+        display['Valor (R$)'] = display['Valor (R$)'].map(_brl)
+    if 'Valor Comissão (R$)' in display.columns:
+        display['Valor Comissão (R$)'] = display['Valor Comissão (R$)'].map(_brl)
+    if 'Comissão %' in display.columns:
+        display['Comissão %'] = display['Comissão %'].astype(str) + '%'
     st.dataframe(display, use_container_width=True, hide_index=True)
 
 
 def main():
     render_sidebar()
-    d = st.session_state.dark_mode  # atalho para passar aos gráficos
+    d = st.session_state.dark_mode
 
     try:
         data = get_data()
-    except FileNotFoundError:
-        st.error(f'Arquivo não encontrado: `{EXCEL_PATH}`')
-        st.info('Verifique se o arquivo Excel está no caminho correto e tente novamente.')
+    except Exception as exc:
+        st.error(f'Erro ao carregar dados: {exc}')
+        st.info('Verifique a configuração da fonte de dados no painel ⚙️.')
         st.stop()
 
-    tab1, tab2, tab3, tab4 = st.tabs([
-        '📊  Resumo Geral',
-        '🔵  JURATOYS',
-        '🟣  MAPED',
-        '📅  Projeção Mensal',
-    ])
+    companies = data.get('companies', ['JURATOYS', 'MAPED'])
+    periods = data.get('periods', MONTHS)
 
-    # ── Resumo Geral ──────────────────────────────────────────────────────────
-    with tab1:
+    with st.sidebar:
+        render_schema_settings(data)
+
+    tab_labels = ['📊  Resumo Geral'] + [f'🔵  {c}' for c in companies] + ['📅  Projeção Mensal']
+    tabs = st.tabs(tab_labels)
+
+    with tabs[0]:
         st.markdown('## Resumo Geral — WBL PRIME')
         render_kpi_row(data['kpis'], data['num_clients'])
         st.markdown('---')
         c1, c2 = st.columns([2, 1])
         with c1:
-            st.plotly_chart(chart_monthly_totals(data['monthly_totals'], d),
+            st.plotly_chart(chart_monthly_totals(data['monthly_totals'], d, periods),
                             use_container_width=True)
         with c2:
-            st.plotly_chart(chart_empresa_donut(data['df'], d),
-                            use_container_width=True)
+            st.plotly_chart(chart_empresa_donut(data['df'], d), use_container_width=True)
         st.plotly_chart(chart_by_rate(data['by_rate'], d), use_container_width=True)
 
-    # ── JURATOYS ──────────────────────────────────────────────────────────────
-    with tab2:
-        st.markdown('## JURATOYS')
-        render_empresa_kpis(data['df_juratoys'], 'metric-value')
-        st.markdown('---')
-        st.plotly_chart(
-            chart_monthly_empresa(data['monthly_juratoys'], 'JURATOYS', '#4F8EF7', d),
-            use_container_width=True,
-        )
-        c1, c2 = st.columns([1, 1])
-        with c1:
-            st.plotly_chart(chart_taxa_empresa(data['df_juratoys'], 'JURATOYS', d),
-                            use_container_width=True)
-        with c2:
-            st.plotly_chart(chart_top10(data['df_juratoys'], 'JURATOYS', d),
-                            use_container_width=True)
-        st.markdown('#### Clientes')
-        render_table(data['df_juratoys'])
+    _colors = ['metric-value', 'metric-value-purple']
+    _chart_colors = ['#4F8EF7', '#7C3AED', '#10B981', '#F59E0B', '#EF4444']
+    for i, company in enumerate(companies):
+        with tabs[i + 1]:
+            st.markdown(f'## {company}')
+            company_df = data['df_by_company'].get(company, pd.DataFrame())
+            render_empresa_kpis(company_df, _colors[i % len(_colors)])
+            st.markdown('---')
+            company_monthly = data['monthly_by_company'].get(company, {})
+            color = _chart_colors[i % len(_chart_colors)]
+            st.plotly_chart(
+                chart_monthly_empresa(company_monthly, company, color, d, periods),
+                use_container_width=True,
+            )
+            c1, c2 = st.columns([1, 1])
+            with c1:
+                st.plotly_chart(chart_taxa_empresa(company_df, company, d), use_container_width=True)
+            with c2:
+                st.plotly_chart(chart_top10(company_df, company, d), use_container_width=True)
+            st.markdown('#### Clientes')
+            render_table(company_df)
 
-    # ── MAPED ─────────────────────────────────────────────────────────────────
-    with tab3:
-        st.markdown('## MAPED')
-        render_empresa_kpis(data['df_maped'], 'metric-value-purple')
-        st.markdown('---')
-        st.plotly_chart(
-            chart_monthly_empresa(data['monthly_maped'], 'MAPED', '#7C3AED', d),
-            use_container_width=True,
-        )
-        c1, c2 = st.columns([1, 1])
-        with c1:
-            st.plotly_chart(chart_taxa_empresa(data['df_maped'], 'MAPED', d),
-                            use_container_width=True)
-        with c2:
-            st.plotly_chart(chart_top10(data['df_maped'], 'MAPED', d),
-                            use_container_width=True)
-        st.markdown('#### Clientes')
-        render_table(data['df_maped'])
-
-    # ── Projeção Mensal ───────────────────────────────────────────────────────
-    with tab4:
+    with tabs[-1]:
         st.markdown('## Projeção Mensal de Comissões')
         st.plotly_chart(
-            chart_monthly_comparison(data['monthly_juratoys'], data['monthly_maped'], d),
+            chart_monthly_comparison(data['monthly_by_company'], d, periods),
             use_container_width=True,
         )
 
-        proj = pd.DataFrame({
-            'Mês':          MONTHS,
-            'JURATOYS (R$)': [_brl(data['monthly_juratoys'].get(m, 0)) for m in MONTHS],
-            'MAPED (R$)':    [_brl(data['monthly_maped'].get(m, 0))    for m in MONTHS],
-            'Total (R$)':    [_brl(data['monthly_totals'].get(m, 0))   for m in MONTHS],
-        })
-        st.dataframe(proj, use_container_width=True, hide_index=True)
+        proj_data = {'Mês': periods}
+        for company in companies:
+            monthly = data['monthly_by_company'].get(company, {})
+            proj_data[f'{company} (R$)'] = [_brl(monthly.get(m, 0)) for m in periods]
+        proj_data['Total (R$)'] = [_brl(data['monthly_totals'].get(m, 0)) for m in periods]
+        st.dataframe(pd.DataFrame(proj_data), use_container_width=True, hide_index=True)
 
         st.markdown('---')
         st.markdown('### 📄 Exportar Relatório PDF')
@@ -436,8 +464,10 @@ def main():
                 pdf_bytes = generate_pdf(
                     kpis=data['kpis'],
                     monthly_totals=data['monthly_totals'],
-                    monthly_juratoys=data['monthly_juratoys'],
-                    monthly_maped=data['monthly_maped'],
+                    monthly_juratoys=data['monthly_by_company'].get(
+                        companies[0], {p: 0.0 for p in periods}),
+                    monthly_maped=data['monthly_by_company'].get(
+                        companies[1] if len(companies) > 1 else companies[0], {p: 0.0 for p in periods}),
                     logo_path=LOGO_PATH,
                 )
             filename = f"projecao_wbl_{datetime.datetime.now().strftime('%Y%m%d')}.pdf"
